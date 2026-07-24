@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --paper: #F3F0E6;
@@ -319,6 +321,74 @@
     .card-grid{grid-template-columns:1fr;}
     .cta-band, .full-listing-cta{flex-direction:column; align-items:flex-start;}
   }
+
+  /* ---------- Ratings & Comments ---------- */
+  .rate-btn{
+    margin-top:10px; width:100%; text-align:left; background:transparent; border:none;
+    font-size:12.5px; font-weight:700; color:var(--cobalt-deep); padding:0; display:flex; align-items:center; gap:6px;
+  }
+  .stars-display{display:flex; align-items:center; gap:4px; font-size:12.5px; color:var(--ink-soft); margin-top:2px;}
+  .stars-display .star{color:#D8B400; font-size:13px;}
+
+  .modal-overlay{
+    display:none; position:fixed; inset:0; background:rgba(22,23,43,0.55); z-index:200;
+    align-items:flex-start; justify-content:center; padding:40px 16px; overflow-y:auto;
+  }
+  .modal-overlay.open{display:flex;}
+  .modal-box{
+    background:var(--paper-raised); border:2px solid var(--ink); border-radius:18px; max-width:560px; width:100%;
+    padding:30px; position:relative; margin-bottom:40px;
+  }
+  .modal-close{
+    position:absolute; top:18px; right:18px; width:32px; height:32px; border-radius:50%; border:2px solid var(--ink);
+    background:var(--paper-raised); display:flex; align-items:center; justify-content:center; font-size:16px;
+  }
+  .modal-tags{display:flex; gap:6px; margin-bottom:10px;}
+  .modal-box h3{font-size:22px; margin-bottom:4px; padding-right:30px;}
+  .modal-sub{font-size:13px; color:var(--ink-soft); margin-bottom:20px;}
+
+  .rate-row{display:flex; align-items:center; gap:14px; padding:16px; background:var(--paper); border:2px solid var(--ink); border-radius:12px; margin-bottom:22px; flex-wrap:wrap;}
+  .star-input{display:flex; gap:3px;}
+  .star-input button{background:none; border:none; font-size:26px; color:#D8D8CC; padding:0; line-height:1;}
+  .star-input button.filled{color:#D8B400;}
+  .rate-avg{font-family:'IBM Plex Mono'; font-size:13px; color:var(--ink-soft);}
+
+  .comment-form textarea{
+    width:100%; border:2px solid var(--ink); border-radius:12px; padding:12px 14px; font-family:inherit; font-size:14px;
+    resize:vertical; min-height:70px; background:var(--paper-raised); color:var(--ink);
+  }
+  .comment-form input[type=text]{
+    width:100%; border:2px solid var(--ink); border-radius:999px; padding:10px 16px; font-family:inherit; font-size:13.5px;
+    margin-bottom:10px; background:var(--paper-raised); color:var(--ink);
+  }
+  .comment-form-msg{font-size:12.5px; margin-top:8px; font-weight:600;}
+  .comment-form-msg.err{color:#D6336C;}
+  .comment-form-msg.ok{color:#00A67E;}
+  .comment-list{margin-top:22px; display:flex; flex-direction:column; gap:12px; max-height:260px; overflow-y:auto;}
+  .comment-item{background:var(--paper); border:1.5px solid var(--line); border-radius:10px; padding:12px 14px;}
+  .comment-item .c-head{display:flex; justify-content:space-between; font-size:12px; color:var(--ink-soft); margin-bottom:5px; font-family:'IBM Plex Mono';}
+  .comment-item p{margin:0; font-size:13.5px; line-height:1.5;}
+  .comment-empty{font-size:13px; color:var(--ink-soft); text-align:center; padding:16px 0;}
+
+  /* ---------- Admin / Moderation ---------- */
+  .admin-gate{max-width:360px; margin:60px auto; text-align:center;}
+  .admin-gate input{
+    width:100%; border:2px solid var(--ink); border-radius:999px; padding:12px 18px; font-size:14px; margin:16px 0;
+    text-align:center; font-family:inherit;
+  }
+  .admin-list{display:flex; flex-direction:column; gap:14px; margin:30px 0;}
+  .admin-item{border:2px solid var(--ink); border-radius:12px; padding:16px 18px; background:var(--paper-raised);}
+  .admin-item .a-head{display:flex; justify-content:space-between; font-size:12px; color:var(--ink-soft); font-family:'IBM Plex Mono'; margin-bottom:8px;}
+  .admin-item p{margin:0 0 12px; font-size:14px; line-height:1.5;}
+  .admin-actions{display:flex; gap:8px;}
+  .admin-actions button{
+    border:2px solid var(--ink); border-radius:999px; padding:7px 16px; font-size:12.5px; font-weight:700; background:var(--paper-raised);
+  }
+  .btn-approve{background:var(--lime) !important;}
+  .btn-reject{background:#FFE0E8 !important; border-color:#D6336C !important;}
+  .status-pill{font-family:'IBM Plex Mono'; font-size:10px; text-transform:uppercase; padding:2px 8px; border-radius:5px;}
+  .status-pill.pending{background:#FFF3C4;}
+  .status-pill.approved{background:#D8FF5C;}
 </style>
 </head>
 <body>
@@ -565,9 +635,66 @@
     </div>
   </section>
 
+  <!-- ============ ADMIN / MODERATION (unlisted — linked only from footer) ============ -->
+  <section id="admin">
+    <div class="page-head">
+      <span class="eyebrow">Moderator tools</span>
+      <h1>Review comments</h1>
+      <p>Approve genuine student comments, and remove anything vulgar, spammy, or off-topic. Not linked from the main nav — keep this URL to yourself.</p>
+    </div>
+
+    <div class="admin-gate" id="adminGate">
+      <p style="color:var(--ink-soft); font-size:14px;">Enter the moderator password to continue.</p>
+      <input type="password" id="adminPassInput" placeholder="Moderator password">
+      <button class="btn btn-primary" onclick="checkAdminPass()">Unlock</button>
+      <p id="adminGateMsg" class="comment-form-msg err"></p>
+    </div>
+
+    <div id="adminPanel" style="display:none;">
+      <div class="filter-block">
+        <span class="filter-label">Pending review</span>
+      </div>
+      <div class="admin-list" id="adminPendingList"></div>
+
+      <div class="filter-block" style="margin-top:40px;">
+        <span class="filter-label">Approved (visible on site)</span>
+      </div>
+      <div class="admin-list" id="adminApprovedList"></div>
+    </div>
+  </section>
+
 </main>
 
-<footer class="site">
+<!-- ============ RATING & COMMENT MODAL ============ -->
+<div class="modal-overlay" id="feedbackModal">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeFeedback()">✕</button>
+    <div class="modal-tags" id="modalTags"></div>
+    <h3 id="modalTitle"></h3>
+    <p class="modal-sub" id="modalSub"></p>
+
+    <div class="rate-row">
+      <div>
+        <div class="star-input" id="starInput">
+          <button data-v="1">★</button><button data-v="2">★</button><button data-v="3">★</button><button data-v="4">★</button><button data-v="5">★</button>
+        </div>
+        <div class="rate-avg" id="modalAvg">No ratings yet</div>
+      </div>
+    </div>
+
+    <div class="comment-form">
+      <input type="text" id="commentName" placeholder="Name or handle (optional)" maxlength="40">
+      <textarea id="commentText" placeholder="Share a quick, honest take on this elective..." maxlength="400"></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button class="btn btn-primary btn-sm" onclick="submitComment()">Post comment</button>
+      </div>
+      <p class="comment-form-msg" id="commentMsg"></p>
+    </div>
+
+    <div class="comment-list" id="commentList"></div>
+  </div>
+</div>
+
   <div class="wrap">
     <div class="footer-grid">
       <div class="footer-brand">
@@ -595,7 +722,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>Not an official site of SP, NYP, RP, NP or TP. Always verify module info on each school's own official listing before registering.</span>
+      <span>Not an official site of SP, NYP, RP, NP or TP. Always verify module info on each school's own official listing before registering. · <a href="#" onclick="goTo('admin'); return false;" style="font-weight:400; text-decoration:underline;">Moderator login</a></span>
       <div class="footer-socials">
         <a class="icon-link" href="https://t.me/+BRFFAhOUh6MyZDQ1" target="_blank" rel="noopener" title="Telegram" style="width:32px;height:32px;">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M21.5 3L2.5 10.5L9 13L11.5 20L14.5 14.5L19.5 18L21.5 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 13L19.5 5" stroke="currentColor" stroke-width="1.7"/></svg>
@@ -800,6 +927,7 @@ function render(){
   grid.innerHTML = filtered.map(m => {
     const poly = POLYS[m.poly];
     const link = m.link || poly.source;
+    const modId = `${m.poly}-${m.code}`;
     return `
     <div class="mod-card">
       <div class="mod-card-top">
@@ -810,6 +938,9 @@ function render(){
         </div>
         <h3>${m.name}</h3>
         <p>${m.desc}</p>
+        <button class="rate-btn" data-modid="${modId}" onclick="openFeedback('${m.poly}','${m.code.replace(/'/g,"\\'")}')">
+          ⭐ Rate &amp; discuss <span class="stars-display" id="stars-${modId}">loading…</span>
+        </button>
       </div>
       <div class="mod-card-bottom">
         <span class="mod-code">${m.code}</span>
@@ -818,6 +949,7 @@ function render(){
     </div>
   `;
   }).join('');
+  filtered.forEach(m => loadStarSummary(`${m.poly}-${m.code}`));
 }
 
 document.getElementById('searchInput').addEventListener('input', render);
@@ -825,6 +957,231 @@ document.getElementById('searchInput').addEventListener('input', render);
 buildPolyChips();
 buildSecondaryChips();
 render();
+
+// ================= RATINGS & COMMENTS (Firebase Firestore) =================
+// 1. Create a free project at https://console.firebase.google.com
+// 2. Enable "Firestore Database" (start in production mode)
+// 3. Project settings → General → Your apps → Web app → copy the config below
+// 4. Paste your real values into firebaseConfig, replacing the placeholders
+// 5. In Firestore → Rules, paste the rules from the README/setup notes provided alongside this file
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+let db = null;
+let feedbackReady = false;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+  feedbackReady = true;
+} catch(e) {
+  console.warn('Ratings & comments are not configured yet — add your Firebase config to enable them.');
+}
+
+// Change this before you go live. This is a light UI gate, not real database security —
+// see the setup notes for how comment moderation is actually protected in Firestore rules.
+const ADMIN_PASSWORD = "changeme123";
+
+// ---------- Basic profanity / spam filter ----------
+const BANNED_WORDS = ["fuck","shit","bitch","asshole","cunt","dick","bastard","slut","whore","nigger","retard"];
+function moderateText(text){
+  const t = text.trim();
+  if(t.length < 3) return "Comment's too short — add a bit more detail.";
+  if(t.length > 400) return "Keep it under 400 characters.";
+  const lower = t.toLowerCase();
+  if(BANNED_WORDS.some(w => lower.includes(w))) return "Please keep comments respectful — no vulgar language.";
+  const linkCount = (t.match(/https?:\/\//g) || []).length;
+  if(linkCount > 0) return "Links aren't allowed in comments.";
+  const capsRatio = (t.replace(/[^A-Z]/g,'').length) / Math.max(1, t.replace(/[^A-Za-z]/g,'').length);
+  if(t.length > 12 && capsRatio > 0.7) return "Try turning off caps lock — comments in all caps read as spam.";
+  if(/(.)\1{5,}/.test(t)) return "That looks like spam (too many repeated characters).";
+  return null; // passes
+}
+
+// simple per-browser rate limit so one person can't spam repeatedly
+function tooSoonSinceLastComment(){
+  const last = localStorage.getItem('upskillingz_last_comment');
+  if(!last) return false;
+  return (Date.now() - parseInt(last,10)) < 30000; // 30s cooldown
+}
+
+// ---------- Star summary on cards ----------
+async function loadStarSummary(modId){
+  const el = document.getElementById(`stars-${modId}`);
+  if(!el) return;
+  if(!feedbackReady){ el.textContent = 'sign in to rate'; return; }
+  try{
+    const snap = await db.collection('ratings').where('moduleId','==', modId).get();
+    if(snap.empty){ el.innerHTML = 'Be the first to rate'; return; }
+    let sum = 0; snap.forEach(d => sum += d.data().stars);
+    const avg = (sum / snap.size).toFixed(1);
+    el.innerHTML = `<span class="star">★</span> ${avg} (${snap.size})`;
+  } catch(e){ el.textContent = ''; }
+}
+
+// ---------- Modal ----------
+let currentModId = null, currentModName = null, currentStars = 0;
+function findModule(poly, code){ return MODULES.find(m => m.poly === poly && m.code === code); }
+
+function openFeedback(poly, code){
+  const m = findModule(poly, code);
+  if(!m) return;
+  currentModId = `${poly}-${code}`;
+  currentModName = m.name;
+  currentStars = 0;
+  const p = POLYS[poly];
+  document.getElementById('modalTags').innerHTML = `<span class="tag-poly" style="background:${p.color}">${p.label}</span><span class="tag-school">${m.school.replace('School of ','')}</span>`;
+  document.getElementById('modalTitle').textContent = m.name;
+  document.getElementById('modalSub').textContent = m.desc;
+  document.getElementById('commentName').value = '';
+  document.getElementById('commentText').value = '';
+  document.getElementById('commentMsg').textContent = '';
+  document.querySelectorAll('#starInput button').forEach(b => b.classList.remove('filled'));
+  document.getElementById('modalAvg').textContent = 'Loading...';
+  document.getElementById('commentList').innerHTML = '<p class="comment-empty">Loading comments...</p>';
+  document.getElementById('feedbackModal').classList.add('open');
+  if(feedbackReady){ loadModalAvg(); loadComments(); }
+  else {
+    document.getElementById('modalAvg').textContent = 'Ratings not set up yet';
+    document.getElementById('commentList').innerHTML = '<p class="comment-empty">Comments aren\'t connected yet — see setup notes.</p>';
+  }
+}
+function closeFeedback(){ document.getElementById('feedbackModal').classList.remove('open'); }
+
+document.querySelectorAll('#starInput button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentStars = parseInt(btn.dataset.v, 10);
+    document.querySelectorAll('#starInput button').forEach(b => b.classList.toggle('filled', parseInt(b.dataset.v,10) <= currentStars));
+    submitRating();
+  });
+});
+
+async function loadModalAvg(){
+  const snap = await db.collection('ratings').where('moduleId','==', currentModId).get();
+  if(snap.empty){ document.getElementById('modalAvg').textContent = 'No ratings yet — be the first'; return; }
+  let sum = 0; snap.forEach(d => sum += d.data().stars);
+  document.getElementById('modalAvg').textContent = `${(sum/snap.size).toFixed(1)} ★ average from ${snap.size} rating${snap.size===1?'':'s'}`;
+}
+
+async function submitRating(){
+  if(!feedbackReady || !currentStars) return;
+  try{
+    await db.collection('ratings').add({ moduleId: currentModId, stars: currentStars, ts: Date.now() });
+    loadModalAvg();
+    loadStarSummary(currentModId);
+  } catch(e){ console.error(e); }
+}
+
+async function loadComments(){
+  const list = document.getElementById('commentList');
+  try{
+    const snap = await db.collection('comments')
+      .where('moduleId','==', currentModId)
+      .where('status','==','approved')
+      .get();
+    if(snap.empty){ list.innerHTML = '<p class="comment-empty">No comments yet — be the first to share a take.</p>'; return; }
+    const items = [];
+    snap.forEach(d => items.push(d.data()));
+    items.sort((a,b) => b.ts - a.ts);
+    list.innerHTML = items.map(c => `
+      <div class="comment-item">
+        <div class="c-head"><span>${escapeHtml(c.name || 'Anonymous student')}</span><span>${new Date(c.ts).toLocaleDateString()}</span></div>
+        <p>${escapeHtml(c.text)}</p>
+      </div>
+    `).join('');
+  } catch(e){ list.innerHTML = '<p class="comment-empty">Couldn\'t load comments right now.</p>'; }
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div'); d.textContent = str; return d.innerHTML;
+}
+
+async function submitComment(){
+  const msgEl = document.getElementById('commentMsg');
+  const nameEl = document.getElementById('commentName');
+  const textEl = document.getElementById('commentText');
+  msgEl.className = 'comment-form-msg';
+
+  if(!feedbackReady){ msgEl.textContent = 'Comments aren\'t set up yet.'; msgEl.classList.add('err'); return; }
+  if(tooSoonSinceLastComment()){ msgEl.textContent = 'Please wait a bit before posting again.'; msgEl.classList.add('err'); return; }
+
+  const problem = moderateText(textEl.value);
+  if(problem){ msgEl.textContent = problem; msgEl.classList.add('err'); return; }
+
+  try{
+    await db.collection('comments').add({
+      moduleId: currentModId,
+      name: (nameEl.value || '').trim().slice(0,40),
+      text: textEl.value.trim(),
+      status: 'pending',
+      ts: Date.now()
+    });
+    localStorage.setItem('upskillingz_last_comment', Date.now().toString());
+    textEl.value = ''; nameEl.value = '';
+    msgEl.textContent = 'Thanks! Your comment will show once a moderator approves it.';
+    msgEl.classList.add('ok');
+  } catch(e){ msgEl.textContent = 'Something went wrong — try again.'; msgEl.classList.add('err'); }
+}
+
+// ---------- Admin / moderation panel ----------
+function checkAdminPass(){
+  const val = document.getElementById('adminPassInput').value;
+  if(val === ADMIN_PASSWORD){
+    document.getElementById('adminGate').style.display = 'none';
+    document.getElementById('adminPanel').style.display = 'block';
+    loadAdminComments();
+  } else {
+    document.getElementById('adminGateMsg').textContent = 'Wrong password.';
+  }
+}
+
+async function loadAdminComments(){
+  const pendingEl = document.getElementById('adminPendingList');
+  const approvedEl = document.getElementById('adminApprovedList');
+  pendingEl.innerHTML = '<p class="comment-empty">Loading...</p>';
+  approvedEl.innerHTML = '';
+  if(!feedbackReady){ pendingEl.innerHTML = '<p class="comment-empty">Comments aren\'t set up yet — add your Firebase config first.</p>'; return; }
+
+  const snap = await db.collection('comments').get();
+  const all = []; snap.forEach(d => all.push({id:d.id, ...d.data()}));
+  all.sort((a,b) => b.ts - a.ts);
+
+  const pending = all.filter(c => c.status === 'pending');
+  const approved = all.filter(c => c.status === 'approved');
+
+  pendingEl.innerHTML = pending.length ? pending.map(adminItemHtml).join('') : '<p class="comment-empty">No comments waiting for review 🎉</p>';
+  approvedEl.innerHTML = approved.length ? approved.map(adminItemHtml).join('') : '<p class="comment-empty">Nothing approved yet.</p>';
+}
+
+function adminItemHtml(c){
+  return `
+    <div class="admin-item">
+      <div class="a-head">
+        <span>${escapeHtml(c.name || 'Anonymous')} · ${c.moduleId} · ${new Date(c.ts).toLocaleString()}</span>
+        <span class="status-pill ${c.status}">${c.status}</span>
+      </div>
+      <p>${escapeHtml(c.text)}</p>
+      <div class="admin-actions">
+        ${c.status === 'pending' ? `<button class="btn-approve" onclick="approveComment('${c.id}')">Approve</button>` : ''}
+        <button class="btn-reject" onclick="deleteComment('${c.id}')">Delete</button>
+      </div>
+    </div>`;
+}
+
+async function approveComment(id){
+  await db.collection('comments').doc(id).update({status:'approved'});
+  loadAdminComments();
+}
+async function deleteComment(id){
+  await db.collection('comments').doc(id).delete();
+  loadAdminComments();
+}
+
 </script>
 
 </body>
